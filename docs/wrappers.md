@@ -19,4 +19,5 @@ against the kernel of the same build, so kernel and modules always match.
 | S805 | Audio (sound/soc/aml/m8) | – | not published yet |
 | S805 | SDIO (aml_sdio) | – | not published yet |
 | S805 | GPU (Mali r5p1) | – | not published yet |
+| all | USB Bluetooth (btusb fixed for the CSR clone 0a12:0001 rev 19.15; not a wrapper) | [btusb-csr1915](https://github.com/trashelec/btusb-csr1915) | public |
 | all | Common compat headers | [vendorwrap](https://github.com/eloirotava/vendorwrap) | public |

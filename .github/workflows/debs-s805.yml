@@ -21,6 +21,8 @@ env:
   MALI_COMMIT: c045fb37ff072f8980efaf1a82ebf5a57f590c51
   # Wi-Fi: ssvwrap (iComm 6051 + 6256 originals in one .ko), firmware from /lib/firmware
   SSVWRAP_COMMIT: 8d09295ac2da9beeaca2fdd7561a453367ea7394
+  # USB Bluetooth: btusb 7.3.8 + fix for the CSR clone 0a12:0001 bcdDevice 0x1915
+  BTUSB_COMMIT: 50464382f6f2fb22ad014789863f89305470f92a
   KMAKE: ARCH=arm CROSS_COMPILE=arm-linux-gnueabihf-
 
 jobs:
@@ -85,14 +87,20 @@ jobs:
             arm-linux-gnueabihf-strip --strip-debug -o ko/$(basename $k) $k
           done
           find w-amlsdio-wrapper/build w-amports-s805/build w-amlaudio-s805/build -name '*.dtbo' -exec cp {} dtbo/ \;
-          ls -la ko dtbo
-          for k in ko/*.ko; do modinfo -F vermagic $k | grep -q "^$KREL " || { echo "wrong vermagic: $k"; exit 1; }; done
+          # replaces the kernel's own btusb, so it goes to updates/ (searched first)
+          mkdir -p ko-updates
+          git clone -q https://github.com/trashelec/btusb-csr1915 w-btusb && git -C w-btusb checkout -q $BTUSB_COMMIT
+          make -C w-btusb KDIR=$KDIR $KMAKE
+          arm-linux-gnueabihf-strip --strip-debug -o ko-updates/btusb.ko w-btusb/btusb.ko
+          ls -la ko ko-updates dtbo
+          for k in ko/*.ko ko-updates/*.ko; do modinfo -F vermagic $k | grep -q "^$KREL " || { echo "wrong vermagic: $k"; exit 1; }; done
       - name: Package
         run: |
           P=pkg
           V=$(echo $KREL | cut -d- -f1)
           mkdir -p $P/DEBIAN $P/lib/modules/$KREL/extra $P/usr/share/tvbox-wrapfirst/s805 $P/usr/sbin $P/etc/modprobe.d
           cp ko/*.ko $P/lib/modules/$KREL/extra/
+          install -D -m 0644 ko-updates/btusb.ko $P/lib/modules/$KREL/updates/btusb.ko
           cp dtbo/*.dtbo $P/usr/share/tvbox-wrapfirst/s805/
           install -m 0755 packages/s805/s805-update-boot $P/usr/sbin/s805-update-boot
           install -m 0644 packages/s805/tvbox-s805.conf $P/etc/modprobe.d/tvbox-s805.conf
@@ -105,6 +113,7 @@ jobs:
             sed "s/@KREL@/$KREL/" packages/s805/$s > $P/DEBIAN/$s
             chmod 755 $P/DEBIAN/$s
           done
+          sed "s/@KREL@/$KREL/" packages/postrm > $P/DEBIAN/postrm && chmod 755 $P/DEBIAN/postrm
           sh packages/mali/add-libmali.sh $P arm-linux-gnueabihf libmali-utgard-450-r7p0-gbm.so 19b209307d9341c8d71a0b526624bd1d0363ae365870825eca940594ec0a9d6e tvbox-s805-drivers
           cat > $P/DEBIAN/control <<EOF
           Package: tvbox-s805-drivers
@@ -118,6 +127,7 @@ jobs:
            kernel. On the NAND system it puts the aml_sdio node in the boot dtb
            (/dev/boot) and loads the drivers from the next boot. Mali-450: r7p0
            kernel driver plus ARM's libmali (GBM) under the system GL names.
+           btusb with the fix for the 0a12:0001 rev 19.15 Bluetooth dongle.
           EOF
           sed -i 's/^          //' $P/DEBIAN/control
           dpkg-deb --root-owner-group -b $P tvbox-s805-drivers_${V}+${IMGVER}_armhf.deb
