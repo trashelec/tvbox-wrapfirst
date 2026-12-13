@@ -1,0 +1,7 @@
+#!/bin/sh
+# Driver packages: refresh the module index once the files are gone, so the
+# kernel's own btusb is found again.
+set -e
+case "$1" in remove|purge) ;; *) exit 0 ;; esac
+[ -d "/lib/modules/@KREL@" ] && depmod "@KREL@"
+exit 0
